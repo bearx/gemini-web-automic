@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gemini Web Automatic</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Gemini Web Automatic</h1>
+      <p>全局开关 · 对所有 gemini.google.com 页面生效</p>
+    </header>
+    <main>
+      <label class="option">
+        <span class="text">
+          <strong>自动允许 MCP 确认</strong>
+          <small>出现“始终允许 / Always allow”时自动点击</small>
+        </span>
+        <input id="autoAllow" type="checkbox" role="switch" />
+      </label>
+      <label class="option">
+        <span class="text">
+          <strong>任务停止后自动继续</strong>
+          <small>两次至少间隔 5 分钟；到用量上限会等待恢复</small>
+        </span>
+        <input id="autoContinue" type="checkbox" role="switch" />
+      </label>
+    </main>
+    <footer>更改会立即同步到所有已打开的 Gemini 标签页</footer>
+    <script src="popup.js"></script>
+  </body>
+</html>
