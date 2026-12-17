@@ -62,6 +62,29 @@ main {
   color: #5f6368;
 }
 
+.field {
+  display: grid;
+  gap: 6px;
+  padding: 10px 11px;
+  border: 1px solid #dadce0;
+  border-radius: 10px;
+}
+
+.field input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #dadce0;
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.field input:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 1px;
+}
+
 input[role="switch"] {
   appearance: none;
   flex: 0 0 auto;
@@ -124,6 +147,15 @@ footer {
   }
 
   .option:hover {
+    background: #292a2d;
+  }
+
+  .field {
+    border-color: #3c4043;
+  }
+
+  .field input {
+    border-color: #3c4043;
     background: #292a2d;
   }
 

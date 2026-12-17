@@ -26,6 +26,13 @@
         </span>
         <input id="autoContinue" type="checkbox" role="switch" />
       </label>
+      <label class="field" for="continueText">
+        <span class="text">
+          <strong>自动继续发送的内容</strong>
+          <small>默认“继续”，可改成任意句子</small>
+        </span>
+        <input id="continueText" type="text" maxlength="500" placeholder="继续" autocomplete="off" />
+      </label>
     </main>
     <footer>更改会立即同步到所有已打开的 Gemini 标签页</footer>
     <script src="popup.js"></script>

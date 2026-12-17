@@ -16,8 +16,13 @@
   const SETTINGS_KEY = 'geminiWebAutomaticSettings';
   const STATE_KEY = 'geminiWebAutomaticState';
   const HUD_ID = 'gemini-web-automatic-hud';
-  const SEND_TEXT = '继续';
-  const DEFAULT_SETTINGS = Object.freeze({ autoAllow: true, autoContinue: true });
+  const DEFAULT_CONTINUE_TEXT = '继续';
+  const MAX_CONTINUE_TEXT_LEN = 500;
+  const DEFAULT_SETTINGS = Object.freeze({
+    autoAllow: true,
+    autoContinue: true,
+    continueText: DEFAULT_CONTINUE_TEXT,
+  });
   const IDLE_GRACE_MS = 12000;
   const MIN_SEND_INTERVAL_MS = 5 * 60 * 1000;
   const MAX_AUTO_SENDS = 30;
@@ -66,11 +71,17 @@
     }
   }
 
+  function normalizeSendText(value) {
+    const text = normalize(typeof value === 'string' ? value : '');
+    return (text || DEFAULT_CONTINUE_TEXT).slice(0, MAX_CONTINUE_TEXT_LEN);
+  }
+
   function normalizeSettings(raw) {
     const base = raw && typeof raw === 'object' ? raw : {};
     return {
       autoAllow: base.autoAllow !== false,
       autoContinue: base.autoContinue !== false,
+      continueText: normalizeSendText(base.continueText),
     };
   }
 
@@ -411,6 +422,28 @@
       .sw[aria-checked="true"] { background: #8ab4f8; }
       .sw[aria-checked="true"] .knob { transform: translateX(13px); }
       .sw:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.75); outline-offset: 2px; }
+      .send-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 3px;
+        padding-top: 7px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11.5px;
+      }
+      .send-row label { flex: 0 0 auto; }
+      .send-input {
+        all: unset;
+        flex: 1 1 auto;
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 3px 6px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
+        font: inherit;
+      }
+      .send-input:focus { outline: 1px solid rgba(255, 255, 255, 0.65); }
     `;
 
     const panel = document.createElement('div');
@@ -454,7 +487,36 @@
     const allowRow = makeRow('自动允许 MCP 确认', 'autoAllow');
     const continueRow = makeRow('任务停止后自动继续', 'autoContinue');
 
-    panel.append(head, status, allowRow.row, continueRow.row);
+    const sendRow = document.createElement('div');
+    sendRow.className = 'send-row';
+    const sendLabel = document.createElement('label');
+    sendLabel.textContent = '发送内容';
+    const sendInput = document.createElement('input');
+    sendInput.type = 'text';
+    sendInput.className = 'send-input';
+    sendInput.maxLength = MAX_CONTINUE_TEXT_LEN;
+    sendInput.placeholder = DEFAULT_CONTINUE_TEXT;
+    sendInput.setAttribute('aria-label', '自动继续发送内容');
+    sendInput.value = settings.continueText;
+    const commitSendText = () => {
+      const next = normalizeSendText(sendInput.value);
+      sendInput.value = next;
+      if (next === settings.continueText) return;
+      settings = { ...settings, continueText: next };
+      chrome.storage.local.set({ [SETTINGS_KEY]: settings }).catch((error) => {
+        console.warn(`${LOG_PREFIX} Could not save settings:`, error);
+      });
+    };
+    sendInput.addEventListener('change', commitSendText);
+    sendInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      commitSendText();
+      sendInput.blur();
+    });
+    sendRow.append(sendLabel, sendInput);
+
+    panel.append(head, status, allowRow.row, continueRow.row, sendRow);
     root.append(style, panel);
     (document.body || document.documentElement).appendChild(host);
 
@@ -464,6 +526,7 @@
       status,
       allowSwitch: allowRow.sw,
       continueSwitch: continueRow.sw,
+      sendInput,
     };
     return hud;
   }
@@ -485,6 +548,10 @@
       (!settings.autoContinue ? ' off' : running ? ' running' : '');
     h.allowSwitch.setAttribute('aria-checked', String(settings.autoAllow));
     h.continueSwitch.setAttribute('aria-checked', String(settings.autoContinue));
+    const shadowRoot = h.sendInput.getRootNode();
+    if (shadowRoot.activeElement !== h.sendInput && h.sendInput.value !== settings.continueText) {
+      h.sendInput.value = settings.continueText;
+    }
   }
 
   function toggleSetting(key) {
@@ -507,7 +574,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Sending "继续"
+  // Sending the configured continue text
   // ---------------------------------------------------------------------------
 
   async function attemptSend(initialState, turnKey, alreadyFilled) {
@@ -526,10 +593,11 @@
       if (state.running || state.pendingConfirmation) return;
       if (!state.editor) return;
 
+      const sendText = settings.continueText;
       if (!alreadyFilled) {
         if (state.inputText) return;
         state.editor.focus();
-        const execOk = document.execCommand('insertText', false, SEND_TEXT);
+        const execOk = document.execCommand('insertText', false, sendText);
         if (!execOk) {
           statusText = '输入失败';
           console.warn(`${LOG_PREFIX} Could not write into prompt input`);
@@ -552,13 +620,13 @@
           console.warn(`${LOG_PREFIX} Send button not found`);
           return;
         }
-        if (getChatState().inputText !== SEND_TEXT) return;
+        if (getChatState().inputText !== sendText) return;
 
-        statusText = '正在发送“继续”…';
+        statusText = `正在发送“${sendText}”…`;
         renderHud(getChatState());
         sendButton.click();
       } else {
-        statusText = '重试发送“继续”…';
+        statusText = `重试发送“${sendText}”…`;
         renderHud(state);
         state.sendButton.click();
       }
@@ -578,7 +646,7 @@
         retryTurnKey = null;
         idleSince = null;
         ranSinceLastSend = false;
-        statusText = '已发送“继续”';
+        statusText = `已发送“${sendText}”`;
         const previous = getConvState() || defaultConvState();
         await saveConvState(currentKey, {
           sentCount: (previous.sentCount || 0) + 1,
@@ -587,7 +655,7 @@
           lastOutcome: 'sent',
           isTask: true,
         });
-        console.info(`${LOG_PREFIX} Sent "${SEND_TEXT}" for stopped turn ${turnKey} in ${currentKey}`);
+        console.info(`${LOG_PREFIX} Sent "${sendText}" for stopped turn ${turnKey} in ${currentKey}`);
       } else {
         statusText = '发送结果未确认，稍后重试';
         console.warn(`${LOG_PREFIX} Send could not be confirmed for turn ${turnKey}`);
@@ -701,7 +769,7 @@
 
     if (state.inputText) {
       if (
-        state.inputText === SEND_TEXT &&
+        state.inputText === settings.continueText &&
         state.sendButton &&
         retryTurnKey === turnKey &&
         now - lastAttemptAt >= SEND_RETRY_MS

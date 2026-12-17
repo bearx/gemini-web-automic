@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Gemini Web Automatic",
-  "version": "1.0.0",
-  "description": "Automatically allows Gemini web MCP confirmations and sends \"继续\" when a task stops. Global switches apply to all gemini.google.com pages.",
+  "version": "1.1.0",
+  "description": "Automatically allows Gemini web MCP confirmations and sends a configurable auto-continue message (default \"继续\") when a task stops.",
   "permissions": [
     "storage",
     "scripting"
