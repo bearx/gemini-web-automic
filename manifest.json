@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gemini Web Automatic",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Automatically allows Gemini web MCP confirmations and sends a configurable auto-continue message or send queue when a task stops.",
   "permissions": [
     "storage",

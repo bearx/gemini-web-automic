@@ -732,11 +732,13 @@
     const state = getConvState();
     const running = Boolean(chatState?.running);
 
+    const queueActive = settings.sendQueue.length > 0;
+    const active = settings.autoContinue || queueActive;
     h.count.textContent = `已发 ${state?.sentCount || 0} 次`;
-    h.status.textContent = settings.autoContinue ? statusText || '待机' : '自动继续已关闭';
+    h.status.textContent = active ? statusText || '待机' : '自动继续已关闭';
     h.status.className =
       'status' +
-      (!settings.autoContinue ? ' off' : running ? ' running' : '');
+      (!active ? ' off' : running ? ' running' : '');
     h.allowSwitch.setAttribute('aria-checked', String(settings.autoAllow));
     h.continueSwitch.setAttribute('aria-checked', String(settings.autoContinue));
     const shadowRoot = h.sendInput.getRootNode();
@@ -756,14 +758,16 @@
     const queue = settings.sendQueue;
     h.queueCount.textContent = queue.length ? `（${queue.length}）` : '';
     h.queueClear.disabled = queue.length === 0;
-    const signature = `${queue.join('\u0000')}\u0001${settings.continueText}`;
+    const signature = `${queue.join('\u0000')}\u0001${settings.continueText}\u0001${settings.autoContinue}`;
     if (h.queueSignature === signature) return;
     h.queueSignature = signature;
     h.queueList.textContent = '';
     if (!queue.length) {
       const empty = document.createElement('li');
       empty.className = 'queue-empty';
-      empty.textContent = `为空，将发送“${settings.continueText}”`;
+      empty.textContent = settings.autoContinue
+        ? `为空，将发送“${settings.continueText}”`
+        : '为空（自动继续已关闭）';
       h.queueList.append(empty);
       return;
     }
@@ -796,7 +800,7 @@
 
     if (key === 'autoContinue') {
       idleSince = null;
-      statusText = next.autoContinue ? '待机' : '已关闭';
+      statusText = next.autoContinue || settings.sendQueue.length ? '待机' : '已关闭';
       if (next.autoContinue) resetSentCounts().catch(() => {});
     }
 
@@ -825,12 +829,12 @@
 
     try {
       const state = getChatState();
-      if (!state.isChatPage || !settings.autoContinue) return;
+      const fromQueue = settings.sendQueue.length > 0;
+      if (!state.isChatPage || (!fromQueue && !settings.autoContinue)) return;
       if (state.running || state.pendingConfirmation) return;
       if (!state.editor) return;
 
       const sendText = getNextSendText();
-      const fromQueue = settings.sendQueue.length > 0;
       if (!alreadyFilled) {
         if (state.inputText) return;
         state.editor.focus();
@@ -941,7 +945,8 @@
       }
     }
 
-    if (!settings.autoContinue) {
+    const hasQueue = settings.sendQueue.length > 0;
+    if (!hasQueue && !settings.autoContinue) {
       idleSince = null;
       statusText = '已关闭';
       renderHud(state);
@@ -988,7 +993,7 @@
     const conv = getConvState() || defaultConvState();
     const turnKey = state.turnKey;
 
-    if ((conv.sentCount || 0) >= MAX_AUTO_SENDS) {
+    if (!hasQueue && (conv.sentCount || 0) >= MAX_AUTO_SENDS) {
       statusText = `已达 ${MAX_AUTO_SENDS} 次上限`;
       renderHud(state);
       return;
@@ -1000,7 +1005,7 @@
       return;
     }
 
-    if (conv.lastExchangeId === turnKey && !ranSinceLastSend) {
+    if (!hasQueue && conv.lastExchangeId === turnKey && !ranSinceLastSend) {
       statusText =
         conv.lastOutcome === 'complete'
           ? '疑似已完成，不继续'
@@ -1035,7 +1040,7 @@
     const looksIncomplete = INCOMPLETE_RE.test(state.replyText);
     const looksDone = DONE_RE.test(state.replyText);
 
-    if (!looksIncomplete && looksDone) {
+    if (!hasQueue && !looksIncomplete && looksDone) {
       if (idleFor >= IDLE_GRACE_MS) {
         await saveConvState(currentKey, {
           lastExchangeId: turnKey,
@@ -1047,7 +1052,7 @@
       return;
     }
 
-    if (!conv.isTask && !looksIncomplete) {
+    if (!hasQueue && !conv.isTask && !looksIncomplete) {
       if (idleFor >= IDLE_GRACE_MS) {
         await saveConvState(currentKey, {
           lastExchangeId: turnKey,
@@ -1093,7 +1098,7 @@
 
     if (previous.autoContinue !== settings.autoContinue) {
       idleSince = null;
-      statusText = settings.autoContinue ? '待机' : '已关闭';
+      statusText = settings.autoContinue || settings.sendQueue.length ? '待机' : '已关闭';
       if (settings.autoContinue) resetSentCounts().catch(() => {});
     }
 
