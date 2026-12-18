@@ -140,15 +140,44 @@
     await chrome.storage.local.set({ [STATE_KEY]: stateStore });
   }
 
+  const CONVERSATION_CONTENT_SELECTOR =
+    'section[data-test-id="model-response"], [data-test-id="model-response"], [data-testid="model-response"], [data-testid="user-prompt-bubble"], [data-test-id="user-prompt-bubble"]';
+
+  function isConversationContent(el) {
+    return Boolean(el?.closest?.(CONVERSATION_CONTENT_SELECTOR));
+  }
+
+  function isVisibleTextNode(node) {
+    const el = node.parentElement;
+    if (!el) return false;
+    const tag = el.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') {
+      return false;
+    }
+    if (isConversationContent(el) || !isVisible(el)) return false;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
   function isUsageLimitVisible() {
     for (const selector of [
       '[data-test-id="inline-upgrade-banner"]',
       '[data-test-id="inline-upgrade-banner-title"]',
     ]) {
       const banner = document.querySelector(selector);
-      if (banner && isVisible(banner)) return true;
+      if (banner && isVisible(banner) && !isConversationContent(banner)) return true;
     }
-    return USAGE_LIMIT_RE.test(document.body?.innerText || '');
+    if (!document.body) return false;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = normalize(node.nodeValue || '');
+      if (!text || !USAGE_LIMIT_RE.test(text)) continue;
+      if (isVisibleTextNode(node)) return true;
+    }
+    return false;
   }
 
   function formatRemaining(ms) {
