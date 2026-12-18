@@ -85,6 +85,118 @@ main {
   outline-offset: 1px;
 }
 
+.queue {
+  display: grid;
+  gap: 6px;
+  padding: 10px 11px;
+  border: 1px solid #dadce0;
+  border-radius: 10px;
+}
+
+.queue-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.queue-head strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.queue-count {
+  flex: 1 1 auto;
+  font-size: 11px;
+  color: #5f6368;
+}
+
+.queue small {
+  font-size: 11px;
+  color: #5f6368;
+}
+
+.queue button {
+  padding: 3px 8px;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.queue button:hover:not(:disabled) {
+  background: #f8f9fa;
+}
+
+.queue button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.queue-add {
+  display: flex;
+  gap: 6px;
+}
+
+.queue-add input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #dadce0;
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.queue-add input:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 1px;
+}
+
+.queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #f1f3f4;
+}
+
+.queue-item-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.queue-item-remove {
+  padding: 0 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: 14px !important;
+  line-height: 1;
+}
+
+.queue-empty {
+  font-size: 11px;
+  color: #5f6368;
+}
+
 input[role="switch"] {
   appearance: none;
   flex: 0 0 auto;
@@ -157,6 +269,30 @@ footer {
   .field input {
     border-color: #3c4043;
     background: #292a2d;
+  }
+
+  .queue {
+    border-color: #3c4043;
+  }
+
+  .queue-count,
+  .queue small,
+  .queue-empty {
+    color: #9aa0a6;
+  }
+
+  .queue button,
+  .queue-add input {
+    border-color: #3c4043;
+    background: #292a2d;
+  }
+
+  .queue button:hover:not(:disabled) {
+    background: #35373b;
+  }
+
+  .queue-item {
+    background: #2a2b2f;
   }
 
   input[role="switch"] {

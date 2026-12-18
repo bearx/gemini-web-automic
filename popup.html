@@ -29,10 +29,23 @@
       <label class="field" for="continueText">
         <span class="text">
           <strong>自动继续发送的内容</strong>
-          <small>默认“继续”，可改成任意句子</small>
+          <small>默认“继续”，可改成任意句子；队列为空时使用此项</small>
         </span>
         <input id="continueText" type="text" maxlength="500" placeholder="继续" autocomplete="off" />
       </label>
+      <section class="queue">
+        <div class="queue-head">
+          <strong>发送队列</strong>
+          <span id="queueCount" class="queue-count"></span>
+          <button id="queueClear" type="button">清空</button>
+        </div>
+        <small>按顺序在每次自动继续时发送队首消息，发送后移除</small>
+        <div class="queue-add">
+          <input id="queueInput" type="text" maxlength="500" placeholder="输入消息后按回车添加" autocomplete="off" />
+          <button id="queueAdd" type="button">添加</button>
+        </div>
+        <ol id="queueList" class="queue-list"></ol>
+      </section>
     </main>
     <footer>更改会立即同步到所有已打开的 Gemini 标签页</footer>
     <script src="popup.js"></script>

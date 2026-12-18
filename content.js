@@ -18,10 +18,12 @@
   const HUD_ID = 'gemini-web-automatic-hud';
   const DEFAULT_CONTINUE_TEXT = '继续';
   const MAX_CONTINUE_TEXT_LEN = 500;
+  const MAX_QUEUE_LEN = 50;
   const DEFAULT_SETTINGS = Object.freeze({
     autoAllow: true,
     autoContinue: true,
     continueText: DEFAULT_CONTINUE_TEXT,
+    sendQueue: [],
   });
   const IDLE_GRACE_MS = 12000;
   const MIN_SEND_INTERVAL_MS = 5 * 60 * 1000;
@@ -76,13 +78,33 @@
     return (text || DEFAULT_CONTINUE_TEXT).slice(0, MAX_CONTINUE_TEXT_LEN);
   }
 
+  function normalizeQueueText(value) {
+    return normalize(typeof value === 'string' ? value : '').slice(0, MAX_CONTINUE_TEXT_LEN);
+  }
+
+  function normalizeSendQueue(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.map(normalizeQueueText).filter(Boolean).slice(0, MAX_QUEUE_LEN);
+  }
+
   function normalizeSettings(raw) {
     const base = raw && typeof raw === 'object' ? raw : {};
     return {
       autoAllow: base.autoAllow !== false,
       autoContinue: base.autoContinue !== false,
       continueText: normalizeSendText(base.continueText),
+      sendQueue: normalizeSendQueue(base.sendQueue),
     };
+  }
+
+  function getNextSendText() {
+    return settings.sendQueue.length ? settings.sendQueue[0] : settings.continueText;
+  }
+
+  function persistSettings(next = settings) {
+    return chrome.storage.local.set({ [SETTINGS_KEY]: next }).catch((error) => {
+      console.warn(`${LOG_PREFIX} Could not save settings:`, error);
+    });
   }
 
   function normalizeState(raw) {
@@ -473,6 +495,83 @@
         font: inherit;
       }
       .send-input:focus { outline: 1px solid rgba(255, 255, 255, 0.65); }
+      .queue {
+        margin-top: 4px;
+        padding-top: 7px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11.5px;
+      }
+      .queue-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 5px;
+      }
+      .queue-title { flex: 1 1 auto; }
+      .queue-count { opacity: 0.65; font-size: 10px; }
+      .mini-btn {
+        all: unset;
+        cursor: pointer;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.14);
+        font-size: 10.5px;
+      }
+      .mini-btn:hover { background: rgba(255, 255, 255, 0.24); }
+      .mini-btn:disabled { opacity: 0.4; cursor: default; }
+      .mini-btn:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.75); outline-offset: 1px; }
+      .queue-add {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .queue-input {
+        all: unset;
+        flex: 1 1 auto;
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 3px 6px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
+        font: inherit;
+      }
+      .queue-input:focus { outline: 1px solid rgba(255, 255, 255, 0.65); }
+      .queue-list {
+        list-style: none;
+        margin: 6px 0 0;
+        padding: 0;
+        display: grid;
+        gap: 4px;
+        max-height: 120px;
+        overflow-y: auto;
+      }
+      .queue-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 6px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .queue-item-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .queue-item-remove {
+        all: unset;
+        cursor: pointer;
+        opacity: 0.7;
+        font-size: 12px;
+        line-height: 1;
+        padding: 0 2px;
+      }
+      .queue-item-remove:hover { opacity: 1; }
+      .queue-empty { opacity: 0.55; font-size: 10.5px; padding: 2px 0; }
     `;
 
     const panel = document.createElement('div');
@@ -545,7 +644,66 @@
     });
     sendRow.append(sendLabel, sendInput);
 
-    panel.append(head, status, allowRow.row, continueRow.row, sendRow);
+    const queueSection = document.createElement('div');
+    queueSection.className = 'queue';
+    const queueHead = document.createElement('div');
+    queueHead.className = 'queue-head';
+    const queueTitle = document.createElement('span');
+    queueTitle.className = 'queue-title';
+    queueTitle.textContent = '发送队列';
+    const queueCount = document.createElement('span');
+    queueCount.className = 'queue-count';
+    const queueClear = document.createElement('button');
+    queueClear.type = 'button';
+    queueClear.className = 'mini-btn';
+    queueClear.textContent = '清空';
+    queueClear.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      updateSendQueue([]);
+    });
+    queueHead.append(queueTitle, queueCount, queueClear);
+
+    const queueAddRow = document.createElement('div');
+    queueAddRow.className = 'queue-add';
+    const queueInput = document.createElement('input');
+    queueInput.type = 'text';
+    queueInput.className = 'queue-input';
+    queueInput.maxLength = MAX_CONTINUE_TEXT_LEN;
+    queueInput.placeholder = '添加队列消息…';
+    queueInput.setAttribute('aria-label', '添加发送队列消息');
+    const queueAddBtn = document.createElement('button');
+    queueAddBtn.type = 'button';
+    queueAddBtn.className = 'mini-btn';
+    queueAddBtn.textContent = '添加';
+    const addQueueItem = () => {
+      const text = normalizeQueueText(queueInput.value);
+      if (!text) return;
+      if (settings.sendQueue.length >= MAX_QUEUE_LEN) {
+        statusText = `队列最多 ${MAX_QUEUE_LEN} 条`;
+        renderHud(getChatState());
+        return;
+      }
+      queueInput.value = '';
+      updateSendQueue([...settings.sendQueue, text]);
+    };
+    queueAddBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      addQueueItem();
+    });
+    queueInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      addQueueItem();
+    });
+    queueAddRow.append(queueInput, queueAddBtn);
+
+    const queueList = document.createElement('ol');
+    queueList.className = 'queue-list';
+    queueSection.append(queueHead, queueAddRow, queueList);
+
+    panel.append(head, status, allowRow.row, continueRow.row, sendRow, queueSection);
     root.append(style, panel);
     (document.body || document.documentElement).appendChild(host);
 
@@ -556,6 +714,10 @@
       allowSwitch: allowRow.sw,
       continueSwitch: continueRow.sw,
       sendInput,
+      queueCount,
+      queueClear,
+      queueList,
+      queueSignature: null,
     };
     return hud;
   }
@@ -581,6 +743,51 @@
     if (shadowRoot.activeElement !== h.sendInput && h.sendInput.value !== settings.continueText) {
       h.sendInput.value = settings.continueText;
     }
+    renderHudQueue(h);
+  }
+
+  function updateSendQueue(nextQueue) {
+    settings = { ...settings, sendQueue: normalizeSendQueue(nextQueue) };
+    renderHud(getChatState());
+    persistSettings(settings);
+  }
+
+  function renderHudQueue(h) {
+    const queue = settings.sendQueue;
+    h.queueCount.textContent = queue.length ? `（${queue.length}）` : '';
+    h.queueClear.disabled = queue.length === 0;
+    const signature = `${queue.join('\u0000')}\u0001${settings.continueText}`;
+    if (h.queueSignature === signature) return;
+    h.queueSignature = signature;
+    h.queueList.textContent = '';
+    if (!queue.length) {
+      const empty = document.createElement('li');
+      empty.className = 'queue-empty';
+      empty.textContent = `为空，将发送“${settings.continueText}”`;
+      h.queueList.append(empty);
+      return;
+    }
+    queue.forEach((text, index) => {
+      const item = document.createElement('li');
+      item.className = 'queue-item';
+      const label = document.createElement('span');
+      label.className = 'queue-item-text';
+      label.textContent = index === 0 ? `▶ ${text}` : text;
+      label.title = text;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'queue-item-remove';
+      remove.textContent = '×';
+      remove.title = '移出队列';
+      remove.setAttribute('aria-label', `移除队列消息 ${index + 1}`);
+      remove.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        updateSendQueue(settings.sendQueue.filter((_, i) => i !== index));
+      });
+      item.append(label, remove);
+      h.queueList.append(item);
+    });
   }
 
   function toggleSetting(key) {
@@ -622,7 +829,8 @@
       if (state.running || state.pendingConfirmation) return;
       if (!state.editor) return;
 
-      const sendText = settings.continueText;
+      const sendText = getNextSendText();
+      const fromQueue = settings.sendQueue.length > 0;
       if (!alreadyFilled) {
         if (state.inputText) return;
         state.editor.focus();
@@ -675,7 +883,14 @@
         retryTurnKey = null;
         idleSince = null;
         ranSinceLastSend = false;
-        statusText = `已发送“${sendText}”`;
+        if (fromQueue && settings.sendQueue[0] === sendText) {
+          settings = { ...settings, sendQueue: settings.sendQueue.slice(1) };
+          await persistSettings(settings);
+        }
+        const remaining = settings.sendQueue.length;
+        statusText = remaining
+          ? `已发送“${sendText}”，队列剩余 ${remaining} 条`
+          : `已发送“${sendText}”`;
         const previous = getConvState() || defaultConvState();
         await saveConvState(currentKey, {
           sentCount: (previous.sentCount || 0) + 1,
@@ -798,7 +1013,7 @@
 
     if (state.inputText) {
       if (
-        state.inputText === settings.continueText &&
+        state.inputText === getNextSendText() &&
         state.sendButton &&
         retryTurnKey === turnKey &&
         now - lastAttemptAt >= SEND_RETRY_MS

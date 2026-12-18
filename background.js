@@ -1,6 +1,11 @@
 const GEMINI_URL = 'https://gemini.google.com/*';
 const SETTINGS_KEY = 'geminiWebAutomaticSettings';
-const DEFAULT_SETTINGS = { autoAllow: true, autoContinue: true, continueText: '继续' };
+const DEFAULT_SETTINGS = {
+  autoAllow: true,
+  autoContinue: true,
+  continueText: '继续',
+  sendQueue: [],
+};
 
 async function ensureSettings() {
   const stored = await chrome.storage.local.get(SETTINGS_KEY);
